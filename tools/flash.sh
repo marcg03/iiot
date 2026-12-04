@@ -9,13 +9,14 @@ export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino
 
 common="$PWD/firmware/common"
 # Wi-Fi credentials: from `pass` (entry $PASS_ENTRY, default "hotspot": line 1 = password,
-# optional "ssid: <name>" line; WIFI_SSID env overrides), else from a hand-written secrets.h.
+# line 2 or an "ssid: <name>" line = SSID; WIFI_SSID env overrides), else from a hand-written secrets.h.
 entry="${PASS_ENTRY:-hotspot}"
 if command -v pass >/dev/null && pw_entry=$(pass show "$entry" 2>/dev/null); then
   pw=$(printf '%s\n' "$pw_entry" | head -n1)
   ssid="${WIFI_SSID:-$(printf '%s\n' "$pw_entry" | sed -n 's/^ssid: *//Ip' | head -n1)}"
+  [ -n "$ssid" ] || ssid=$(printf '%s\n' "$pw_entry" | sed -n 2p)
   if [ -z "$ssid" ]; then
-    echo "No SSID: add a line 'ssid: <name>' to 'pass edit $entry', or run with WIFI_SSID=<name>"
+    echo "No SSID: put the SSID on line 2 of 'pass edit $entry', or run with WIFI_SSID=<name>"
     exit 1
   fi
   esc() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
