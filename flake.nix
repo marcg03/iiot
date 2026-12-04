@@ -47,11 +47,12 @@
           monitor = app "monitor" ''exec python -m serial.tools.miniterm --dtr 0 --rts 0 "''${PORT:-/dev/ttyACM0}" 115200'';
           broker = app "broker" ''
             echo "Broker on 0.0.0.0:1883, laptop IP $(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
-            ipt=/run/current-system/sw/bin/iptables
-            if [ -x "$ipt" ] && ! sudo "$ipt" -C nixos-fw -p tcp --dport 1883 -j nixos-fw-accept 2>/dev/null; then
+            # nixos-firewall-tool works with both the iptables and nftables firewall backends
+            if fwtool=$(command -v nixos-firewall-tool); then
               echo "Opening port 1883 in the NixOS firewall until reboot (sudo)"
-              sudo "$ipt" -I nixos-fw -p tcp --dport 1883 -j nixos-fw-accept \
-                || echo "Could not open 1883; add networking.firewall.allowedTCPPorts = [ 1883 ];"
+              sudo "$fwtool" open tcp 1883 || echo "Could not open 1883; add networking.firewall.allowedTCPPorts = [ 1883 ];"
+            else
+              echo "nixos-firewall-tool not found: make sure port 1883 is open (networking.firewall.allowedTCPPorts = [ 1883 ];)"
             fi
             exec mosquitto -c ${mosquittoConf}
           '';
