@@ -10,23 +10,25 @@ export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino
 common="$PWD/firmware/common"
 # Wi-Fi credentials: from `pass` (entry $PASS_ENTRY, default "hotspot": line 1 = password,
 # line 2 or an "ssid: <name>" line = SSID; WIFI_SSID env overrides), else from a hand-written secrets.h.
-entry="${PASS_ENTRY:-hotspot}"
-if command -v pass >/dev/null && pw_entry=$(pass show "$entry" 2>/dev/null); then
-  pw=$(printf '%s\n' "$pw_entry" | head -n1)
-  ssid="${WIFI_SSID:-$(printf '%s\n' "$pw_entry" | sed -n 's/^ssid: *//Ip' | head -n1)}"
-  [ -n "$ssid" ] || ssid=$(printf '%s\n' "$pw_entry" | sed -n 2p)
-  if [ -z "$ssid" ]; then
-    echo "No SSID: put the SSID on line 2 of 'pass edit $entry', or run with WIFI_SSID=<name>"
+if grep -q '"secrets.h"' "$dir"/*.ino; then
+  entry="${PASS_ENTRY:-hotspot}"
+  if command -v pass >/dev/null && pw_entry=$(pass show "$entry" 2>/dev/null); then
+    pw=$(printf '%s\n' "$pw_entry" | head -n1)
+    ssid="${WIFI_SSID:-$(printf '%s\n' "$pw_entry" | sed -n 's/^ssid: *//Ip' | head -n1)}"
+    [ -n "$ssid" ] || ssid=$(printf '%s\n' "$pw_entry" | sed -n 2p)
+    if [ -z "$ssid" ]; then
+      echo "No SSID: put the SSID on line 2 of 'pass edit $entry', or run with WIFI_SSID=<name>"
+      exit 1
+    fi
+    esc() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
+    umask 077
+    printf '#define WIFI_SSID "%s"\n#define WIFI_PASSWORD "%s"\n' "$(esc "$ssid")" "$(esc "$pw")" > "$common/secrets.h"
+    echo ">> Wi-Fi: SSID '$ssid', password from pass entry '$entry'"
+  elif [ ! -f "$common/secrets.h" ]; then
+    cp "$common/secrets.h.example" "$common/secrets.h"
+    echo "No pass entry '$entry'. Created firmware/common/secrets.h: fill it in, then run this again."
     exit 1
   fi
-  esc() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
-  umask 077
-  printf '#define WIFI_SSID "%s"\n#define WIFI_PASSWORD "%s"\n' "$(esc "$ssid")" "$(esc "$pw")" > "$common/secrets.h"
-  echo ">> Wi-Fi: SSID '$ssid', password from pass entry '$entry'"
-elif [ ! -f "$common/secrets.h" ]; then
-  cp "$common/secrets.h.example" "$common/secrets.h"
-  echo "No pass entry '$entry'. Created firmware/common/secrets.h: fill it in, then run this again."
-  exit 1
 fi
 
 if ! arduino-cli core list | grep -q '^esp32:esp32 *3.3.13'; then
@@ -46,7 +48,9 @@ if [ ! -w "$port" ]; then
 fi
 
 echo ">> Building $sketch for $fqbn, uploading to $port"
+out="$PWD/build/$sketch"
 arduino-cli compile --upload --port "$port" --fqbn "$fqbn" \
-  --library "$common" "$dir"
+  --library "$common" --output-dir "$out" "$dir"
+echo ">> Artifacts in build/$sketch (flashed: bootloader 0x0, partitions 0x8000, boot_app0 0xe000, app 0x10000)"
 echo ">> Serial monitor (Ctrl+] to quit)"
 exec python -m serial.tools.miniterm --dtr 0 --rts 0 "$port" 115200
