@@ -8,9 +8,23 @@ export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino
 [ -d "$dir" ] || { echo "Run this from the repo root (no $dir)"; exit 1; }
 
 common="$PWD/firmware/common"
-if [ ! -f "$common/secrets.h" ]; then
+# Wi-Fi credentials: from `pass` (entry $PASS_ENTRY, default "hotspot": line 1 = password,
+# optional "ssid: <name>" line; WIFI_SSID env overrides), else from a hand-written secrets.h.
+entry="${PASS_ENTRY:-hotspot}"
+if command -v pass >/dev/null && pw_entry=$(pass show "$entry" 2>/dev/null); then
+  pw=$(printf '%s\n' "$pw_entry" | head -n1)
+  ssid="${WIFI_SSID:-$(printf '%s\n' "$pw_entry" | sed -n 's/^ssid: *//Ip' | head -n1)}"
+  if [ -z "$ssid" ]; then
+    echo "No SSID: add a line 'ssid: <name>' to 'pass edit $entry', or run with WIFI_SSID=<name>"
+    exit 1
+  fi
+  esc() { printf '%s' "$1" | sed 's/[\\"]/\\&/g'; }
+  umask 077
+  printf '#define WIFI_SSID "%s"\n#define WIFI_PASSWORD "%s"\n' "$(esc "$ssid")" "$(esc "$pw")" > "$common/secrets.h"
+  echo ">> Wi-Fi: SSID '$ssid', password from pass entry '$entry'"
+elif [ ! -f "$common/secrets.h" ]; then
   cp "$common/secrets.h.example" "$common/secrets.h"
-  echo "Created firmware/common/secrets.h: put your Wi-Fi SSID/password in it, then run this again."
+  echo "No pass entry '$entry'. Created firmware/common/secrets.h: fill it in, then run this again."
   exit 1
 fi
 

@@ -2,7 +2,7 @@
 
 Board: ESP32-C6, USB in the **UART** port (CH343, `/dev/ttyACM0`; override with `PORT=...`). Every step is one `nix run` from the repo root: it installs the ESP32 core/libs on first use, builds, flashes and opens the serial monitor (Ctrl+] quits).
 
-One-time: put your Wi-Fi SSID/password in `firmware/common/secrets.h` (the first `nix run` creates it, git-ignored). Port access: `sudo chmod a+rw /dev/ttyACM0`, or permanently `users.users.marcg.extraGroups = [ "dialout" ];`.
+Wi-Fi credentials come from `pass`: entry `hotspot` (override with `PASS_ENTRY=...`), line 1 = password, plus a line `ssid: <name>` (or run with `WIFI_SSID=<name>`). They're written at flash time to the git-ignored `firmware/common/secrets.h`, never to the repo or the Nix store. Without `pass`, fill that file by hand. Port access: `sudo chmod a+rw /dev/ttyACM0`, or permanently `users.users.marcg.extraGroups = [ "dialout" ];`.
 
 | Step | Command | Expected |
 |---|---|---|
