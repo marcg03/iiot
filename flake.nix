@@ -47,7 +47,12 @@
           monitor = app "monitor" ''exec python -m serial.tools.miniterm --dtr 0 --rts 0 "''${PORT:-/dev/ttyACM0}" 115200'';
           broker = app "broker" ''
             echo "Broker on 0.0.0.0:1883, laptop IP $(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
-            echo "If the ESP32 can't connect, open the port: sudo iptables -I nixos-fw -p tcp --dport 1883 -j nixos-fw-accept"
+            ipt=/run/current-system/sw/bin/iptables
+            if [ -x "$ipt" ] && ! sudo "$ipt" -C nixos-fw -p tcp --dport 1883 -j nixos-fw-accept 2>/dev/null; then
+              echo "Opening port 1883 in the NixOS firewall until reboot (sudo)"
+              sudo "$ipt" -I nixos-fw -p tcp --dport 1883 -j nixos-fw-accept \
+                || echo "Could not open 1883; add networking.firewall.allowedTCPPorts = [ 1883 ];"
+            fi
             exec mosquitto -c ${mosquittoConf}
           '';
           mqtt-sub = app "mqtt-sub" ''exec python ${./tools/mqtt_sub.py} "$@"'';

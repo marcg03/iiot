@@ -15,6 +15,6 @@ Wi-Fi credentials come from `pass`: entry `hotspot` (override with `PASS_ENTRY=.
 
 `nix run '.#monitor'` reopens the serial monitor without flashing.
 
-MQTT: the flash step writes the laptop's IP into the firmware automatically, so the ESP32 connects to the laptop's broker (mosquitto, standing in for aedes). NixOS's firewall blocks 1883 by default: `sudo iptables -I nixos-fw -p tcp --dport 1883 -j nixos-fw-accept` (or `networking.firewall.allowedTCPPorts = [ 1883 ];`). Laptop and ESP32 must be on the same 2.4 GHz network.
+MQTT: the flash step writes the laptop's IP into the firmware automatically, so the ESP32 connects to the laptop's broker (mosquitto, standing in for aedes). `nix run '.#broker'` opens 1883 in the NixOS firewall until reboot (asks for sudo); permanent alternative: `networking.firewall.allowedTCPPorts = [ 1883 ];`. Laptop and ESP32 must be on the same 2.4 GHz network.
 
 Topics: `esp32c6/only/telemetry` (ESP32 → JSON every 5 s), `esp32c6/only/cmd` (`ON`/`OFF` → ESP32).
