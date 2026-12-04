@@ -1,57 +1,20 @@
-# IIoT project: ESP32-C6 + MFRC522 RFID
+# IIoT Week 10: ESP32-C6 over Wi-Fi (MQTT and HTTP)
 
-Wi-Fi part: the ESP32-C6 reads a card UID, ignores the same card for 5 s, and POSTs `{"uid":"A3FA1F2D"}` to a Flask logger on the laptop (time, UID hex, decimal).
+Board: ESP32-C6, USB in the **UART** port (CH343, `/dev/ttyACM0`; override with `PORT=...`). Every step is one `nix run` from the repo root: it installs the ESP32 core/libs on first use, builds, flashes and opens the serial monitor (Ctrl+] quits).
 
-## Wiring (MFRC522 → ESP32-C6), 3.3 V only
+One-time: put your Wi-Fi SSID/password in `firmware/common/secrets.h` (the first `nix run` creates it, git-ignored). Port access: `sudo chmod a+rw /dev/ttyACM0`, or permanently `users.users.marcg.extraGroups = [ "dialout" ];`.
 
-| MFRC522 | ESP32-C6 |
-|---|---|
-| 3.3V | 3V3 (never 5V) |
-| GND | GND |
-| SDA (SS) | GPIO18 |
-| SCK | GPIO21 |
-| MOSI | GPIO19 |
-| MISO | GPIO20 |
-| RST | GPIO22 |
-| IRQ | not connected |
-
-Plug USB into the board's **UART** port (CH343, `1a86:55d3`, `/dev/ttyACM0`).
-
-## One-time setup
-
-```
-direnv allow
-arduino-cli core update-index
-arduino-cli core install esp32:esp32
-arduino-cli lib install MFRC522
-```
-
-Serial port without sudo: add `users.users.marcg.extraGroups = [ "dialout" ];` to your NixOS config, `nixos-rebuild switch`, log out and back in. Quick temporary fix: `sudo chmod a+rw /dev/ttyACM0`.
-
-## Steps (each one builds on the previous)
-
-Flash any step, then watch serial (Ctrl+] to quit):
-
-```
-arduino-cli compile -u -p $PORT --fqbn $FQBN firmware/01_hello
-python -m serial.tools.miniterm $PORT 115200
-```
-
-| Step | Sketch | Expected serial output |
+| Step | Command | Expected |
 |---|---|---|
-| 1 | `firmware/01_hello` | `hello from ESP32-C6 #0`, `#1`, ... and the RGB LED toggles red/green |
-| 2 | `firmware/02_rfid_uid` | `MFRC522 version 0x92 ok` (0x91/0x88/0xB2 also fine), then `UID A3FA1F2D` per card |
-| 3 | `firmware/03_wifi` | `connected, IP 192.168.x.y` |
-| 4 | `firmware/04_rfid_wifi` | `Card A3FA1F2D` then `POST A3FA1F2D -> 200` |
+| 1 | `nix run .#hello` | `hello from ESP32-C6 #0, #1...`, LED red/green |
+| 2 | `nix run .#wifi` | `connected, IP 192.168.x.y` |
+| 3 | terminal A `nix run .#broker`, B `nix run .#mqtt-sub`, C `nix run .#mqtt` | B shows `[esp32c6/only/telemetry] {"temp_c":...}` every 5 s |
+| 3b | `nix run .#mqtt-cmd -- ON` / `OFF` | serial `[MQTT CMD] esp32c6/only/cmd: ON`, LED on/off |
+| 4 | `nix run .#http` | serial `Open http://<ESP32_IP>/` |
+| 4b | browser `http://<ESP32_IP>/`, `curl http://<ESP32_IP>/status`, `curl -X POST "http://<ESP32_IP>/led?state=ON"` | page with temp + LED; JSON; LED toggles |
 
-Steps 3 and 4 need Wi-Fi credentials (2.4 GHz network): `cp firmware/03_wifi/secrets.h.example firmware/03_wifi/secrets.h` and edit (same for `04_rfid_wifi`). `secrets.h` is git-ignored.
+`nix run .#monitor` reopens the serial monitor without flashing.
 
-## Laptop server (step 4)
+MQTT: the flash step writes the laptop's IP into the firmware automatically, so the ESP32 connects to the laptop's broker (mosquitto, standing in for aedes). NixOS's firewall blocks 1883 by default: `sudo iptables -I nixos-fw -p tcp --dport 1883 -j nixos-fw-accept` (or `networking.firewall.allowedTCPPorts = [ 1883 ];`). Laptop and ESP32 must be on the same 2.4 GHz network.
 
-```
-python server/server.py
-```
-
-It prints the `SERVER_URL` to put in `secrets.h` and logs each card to the terminal and `uids.csv`. NixOS's firewall blocks port 5000 by default; open it for this session with `sudo iptables -I nixos-fw -p tcp --dport 5000 -j nixos-fw-accept` (or add `networking.firewall.allowedTCPPorts = [ 5000 ];`).
-
-Test without the board: `curl -X POST localhost:5000/uid -H 'Content-Type: application/json' -d '{"uid":"A3FA1F2D"}'`
+Topics: `esp32c6/only/telemetry` (ESP32 → JSON every 5 s), `esp32c6/only/cmd` (`ON`/`OFF` → ESP32).

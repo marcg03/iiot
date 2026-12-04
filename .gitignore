@@ -1,5 +1,5 @@
 .direnv/
-firmware/*/secrets.h
+firmware/common/secrets.h
+firmware/common/laptop_ip.h
 firmware/*/build/
-uids.csv
 __pycache__/
