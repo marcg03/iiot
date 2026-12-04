@@ -1,11 +1,11 @@
-"""Log every MQTT message from the ESP32, with a timestamp."""
+"""Log every MQTT message from the ESP32 (Wi-Fi) and Zigbee2MQTT devices, with a timestamp."""
 import sys
 from datetime import datetime
 
 import paho.mqtt.client as mqtt
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "localhost"
-TOPICS = ["esp32c6/#"]
+TOPICS = ["esp32c6/#", "zigbee2mqtt/+"]
 
 
 def on_connect(client, userdata, flags, rc, props=None):
