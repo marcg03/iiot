@@ -1,1 +1,5 @@
 .direnv/
+firmware/*/secrets.h
+firmware/*/build/
+uids.csv
+__pycache__/
