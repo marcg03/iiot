@@ -1,5 +1,5 @@
 {
-  description = "A basic flake with a shell";
+  description = "IIoT: ESP32-C6 over Wi-Fi (MQTT and HTTP)";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   inputs.systems.url = "github:nix-systems/default";
   inputs.flake-utils = {
@@ -13,9 +13,60 @@
       system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+        python = pkgs.python3.withPackages (ps: [
+          ps.pyserial
+          ps.paho-mqtt
+        ]);
+
+        # arduino-cli in nixpkgs runs inside an FHS env, so Espressif's prebuilt toolchain works on NixOS.
+        flashTool = pkgs.writeShellApplication {
+          name = "flash";
+          runtimeInputs = [ pkgs.arduino-cli python pkgs.iproute2 pkgs.gnugrep pkgs.gnused pkgs.coreutils ];
+          text = builtins.readFile ./tools/flash.sh;
+        };
+
+        mosquittoConf = pkgs.writeText "mosquitto.conf" ''
+          listener 1883 0.0.0.0
+          allow_anonymous true
+        '';
+
+        app = name: text: {
+          type = "app";
+          program = "${pkgs.writeShellApplication {
+            inherit name text;
+            runtimeInputs = [ flashTool python pkgs.mosquitto pkgs.iproute2 pkgs.gnused pkgs.coreutils ];
+          }}/bin/${name}";
+        };
       in
       {
-        devShells.default = pkgs.mkShell { packages = [ pkgs.bashInteractive ]; };
+        apps = {
+          hello = app "hello" "flash 01_hello";
+          wifi = app "wifi" "flash 02_wifi";
+          mqtt = app "mqtt" "flash 03_wifi_mqtt";
+          http = app "http" "flash 04_wifi_http";
+          monitor = app "monitor" ''exec python -m serial.tools.miniterm --dtr 0 --rts 0 "''${PORT:-/dev/ttyACM0}" 115200'';
+          broker = app "broker" ''
+            echo "Broker on 0.0.0.0:1883, laptop IP $(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+            echo "If the ESP32 can't connect, open the port: sudo iptables -I nixos-fw -p tcp --dport 1883 -j nixos-fw-accept"
+            exec mosquitto -c ${mosquittoConf}
+          '';
+          mqtt-sub = app "mqtt-sub" ''exec python ${./tools/mqtt_sub.py} "$@"'';
+          mqtt-cmd = app "mqtt-cmd" ''exec python ${./tools/mqtt_cmd.py} "$@"'';
+        };
+
+        devShells.default = pkgs.mkShell {
+          packages = [
+            pkgs.bashInteractive
+            pkgs.arduino-cli
+            pkgs.esptool
+            pkgs.mosquitto
+            python
+            flashTool
+          ];
+          shellHook = ''
+            export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          '';
+        };
       }
     );
 }
