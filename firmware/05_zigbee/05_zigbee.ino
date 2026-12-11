@@ -1,7 +1,7 @@
 // Step 5: Zigbee 3.0 End Device. EP10 temperature (reported every 5 s), EP11 on/off light -> LED.
 // Hold BOOT (GPIO9) > 3 s to factory-reset the Zigbee pairing.
 #ifndef ZIGBEE_MODE_ED
-#error "Build with ZigbeeMode=ed (nix run '.#zigbee' does this)"
+#error "Arduino IDE: Tools > Zigbee Mode > Zigbee ED (end device) and Tools > Partition Scheme > Zigbee 4MB with spiffs"
 #endif
 
 #include "Zigbee.h"

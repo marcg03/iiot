@@ -72,8 +72,11 @@
               echo "Wrote $data/configuration.yaml"
             fi
             echo "Dongle $port (adapter $adapter). Web UI: http://localhost:8080"
-            echo "Permit join is switched on for 254 s about 20 s after start."
-            ( sleep 20; mosquitto_pub -h localhost -t zigbee2mqtt/bridge/request/permit_join -m '{"time":254}' && echo ">> permit_join on for 254 s" ) &
+            echo "Permit join is switched on for 254 s once Zigbee2MQTT is online."
+            (
+              until mosquitto_sub -h localhost -t zigbee2mqtt/bridge/state -C 1 -W 300 2>/dev/null | grep -q online; do sleep 2; done
+              mosquitto_pub -h localhost -t zigbee2mqtt/bridge/request/permit_join -m '{"time":254}' && echo ">> permit_join on for 254 s"
+            ) &
             export ZIGBEE2MQTT_DATA="$data" ZIGBEE2MQTT_CONFIG_SERIAL_PORT="$port" ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER="$adapter"
             cd "$data"  # z2m runs `git rev-parse` in cwd; outside a git repo it skips a rebuild
             exec zigbee2mqtt
