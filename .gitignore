@@ -3,3 +3,4 @@ firmware/common/secrets.h
 firmware/common/laptop_ip.h
 firmware/*/build/
 __pycache__/
+build/
