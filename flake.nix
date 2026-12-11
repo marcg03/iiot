@@ -30,9 +30,14 @@
           allow_anonymous true
         '';
 
+        piWifi = pkgs.writeShellApplication {
+          name = "pi-wifi";
+          runtimeInputs = [ pkgs.util-linux pkgs.gnused pkgs.gnugrep pkgs.coreutils ];
+          text = builtins.readFile ./tools/pi_wifi.sh;
+        };
         piSd = pkgs.writeShellApplication {
           name = "pi-sd";
-          runtimeInputs = [ pkgs.curl pkgs.xz pkgs.util-linux pkgs.parted pkgs.openssl pkgs.gawk pkgs.gnused pkgs.gnugrep pkgs.coreutils ];
+          runtimeInputs = [ piWifi pkgs.curl pkgs.xz pkgs.util-linux pkgs.parted pkgs.openssl pkgs.gawk pkgs.gnused pkgs.gnugrep pkgs.coreutils ];
           text = builtins.readFile ./tools/pi_sd.sh;
         };
         piLog = pkgs.writeShellApplication {
@@ -58,7 +63,7 @@
         };
       in
       {
-        packages = { inherit piSd piLog piTool; };
+        packages = { inherit piSd piWifi piLog piTool; };
 
         apps = {
           hello = app "hello" "flash 01_hello";
@@ -82,6 +87,7 @@
 
           # Raspberry Pi 4 as the MQTT broker (lab C1: ESP32 -> phone hotspot -> Pi)
           pi-sd = { type = "app"; program = "${piSd}/bin/pi-sd"; };
+          pi-wifi = { type = "app"; program = "${piWifi}/bin/pi-wifi"; };
           pi-log = { type = "app"; program = "${piLog}/bin/pi-log"; };
           pi-ssh = { type = "app"; program = "${pkgs.writeShellScript "pi-ssh" ''exec ${piTool}/bin/pi ssh "$@"''}"; };
           pi-broker = { type = "app"; program = "${pkgs.writeShellScript "pi-broker" ''exec ${piTool}/bin/pi broker'' }"; };
