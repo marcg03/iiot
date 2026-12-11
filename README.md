@@ -36,3 +36,16 @@ What each app does (the manual flow):
 - `pi-ssh`: finds the Pi without mDNS. It probes every address of the laptop's subnet once (`nmap -sn -PS22`) so the ARP table fills, then picks the address whose MAC starts with a Raspberry Pi vendor prefix (`ip neigh`). Then it runs `ssh ai4ci@<ip>` with the password filled in. `PI_IP=<ip>` skips the search. Extra args run as a command on the Pi.
 - `pi-broker`: over SSH, `sudo apt-get install -y mosquitto mosquitto-clients`, writes `/etc/mosquitto/conf.d/local.conf` (`listener 1883 0.0.0.0`, `allow_anonymous true`), enables and restarts the service, shows `ss -tln | grep 1883` and `hostname -I`.
 - `pi-sub`: `mosquitto_sub -h localhost -t ai4ci/esp32/data -v` on the Pi. `pi-pub`: the laptop stands in for the ESP32 (no board needed): every 3 s it runs `mosquitto_pub -h <pi-ip> -t ai4ci/esp32/data -m '{"msg_id": N, "status": "ok"}'`, the same topic and payload as the lab's sketch, over the hotspot.
+
+# Lab C2: cloud MQTT broker (same SD card, no reflash)
+
+ESP32 (here: the laptop) → hotspot → internet → cloud broker → internet → hotspot → Raspberry Pi. The broker is the public EMQX broker `broker.emqx.io` on TLS port 8883: no account, no password. Both sides connect out to it; nothing listens on the Pi.
+
+| Step | Command | Expected |
+|---|---|---|
+| 1 | terminal A `nix run '.#pi-cloud-sub'` | `Connected to broker.emqx.io:8883 (rc=Success)`, `Subscribed to 'ai4ci/esp32/data'` |
+| 2 | terminal B `nix run '.#pi-cloud-pub'` | B prints `[Publish] {"mode":"C2","msg_id":1,...}` every 3 s, A prints each one with a timestamp |
+
+- `pi-cloud-sub`: over SSH, installs `python3-paho-mqtt` on the Pi if missing, copies `tools/pi_cloud_listener.py` to `~/pi_cloud_listener.py` and runs it. It is the lab's listener without username/password (public broker), with `tls_set(CERT_REQUIRED)` so the broker's certificate is checked.
+- `pi-cloud-pub`: on the laptop, every 3 s `mosquitto_pub -h broker.emqx.io -p 8883 --cafile <CA bundle> -t ai4ci/esp32/data -m '{"mode":"C2","msg_id":N,"uptime_s":S}'`.
+- The topic is public, so anyone else on it shows up too; `"mode":"C2"` and the `msg_id` sequence mark yours.
