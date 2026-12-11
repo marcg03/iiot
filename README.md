@@ -25,14 +25,14 @@ ESP32 (here: the laptop) → phone hotspot (router) → Raspberry Pi (Mosquitto)
 
 | Step | Command | Expected |
 |---|---|---|
-| 1 | SD card in the USB reader: `nix run '.#pi-sd'` (default `/dev/sdb`) | type `yes`, image written, `Done.` |
+| 1 | SD card in the USB reader: `nix run '.#pi-sd'` (default `/dev/sdb`) | type `yes`, image written, `Done.` (`nix run '.#pi-wifi'` redoes only the Wi-Fi part on an existing card) |
 | 2 | card into the Pi, hotspot on, laptop on the hotspot, power the Pi, wait ~2 min: `nix run '.#pi-ssh'` | `>> Pi is at 10.x.y.z`, prompt `ai4ci@raspberrypi:~ $` |
 | 3 | `nix run '.#pi-broker'` | Mosquitto installed, `LISTEN ... 0.0.0.0:1883`, Pi IP printed |
 | 4 | terminal A `nix run '.#pi-sub'`, terminal B `nix run '.#pi-pub'` | B prints `Publishing: ...` every 3 s, A shows `ai4ci/esp32/data {"msg_id": 1, "status": "ok"}`, 2, 3... |
 
 What each app does (the manual flow):
 
-- `pi-sd`: refuses anything that isn't a USB disk under 64 GB. Downloads `raspios_lite_arm64_latest` once to `~/.cache/iiot-pi` and checks its SHA-256, then `xz -dc image | sudo dd of=/dev/sdb bs=4M conv=fsync`. It mounts the first partition (`bootfs`, FAT) and writes the cloud-init files that Raspberry Pi Imager would write: `user-data` (hostname, timezone Europe/Bucharest, keyboard us, user with hashed password, SSH with password login), `network-config` (Wi-Fi SSID/password, country RO) and `meta-data`, plus an empty `ssh` file. cloud-init applies them on first boot.
+- `pi-sd`: refuses anything that isn't a USB disk under 64 GB. Downloads `raspios_lite_arm64_latest` once to `~/.cache/iiot-pi` and checks its SHA-256, then `xz -dc image | sudo dd of=/dev/sdb bs=4M conv=fsync`. It mounts the first partition (`bootfs`, FAT) and writes the cloud-init files that Raspberry Pi Imager would write: `user-data` (hostname, timezone Europe/Bucharest, keyboard us, user with hashed password, SSH with password login), `meta-data`, plus an empty `ssh` file; cloud-init applies them on first boot. Wi-Fi is done by `pi-wifi`, because this image ignores cloud-init's `network-config`: it writes a NetworkManager profile `hotspot.nmconnection` (SSID/password from pass, 0600) on the root partition, adds `cfg80211.ieee80211_regdom=RO` to `cmdline.txt` and clears a saved Wi-Fi rfkill block.
 - `pi-log`: if the Pi never shows up, put the card back in the reader: it mounts the root partition read-only and shows whether cloud-init ran, its errors, the netplan Wi-Fi config and the NetworkManager log from the last boot.
 - `pi-ssh`: finds the Pi without mDNS. It probes every address of the laptop's subnet once (`nmap -sn -PS22`) so the ARP table fills, then picks the address whose MAC starts with a Raspberry Pi vendor prefix (`ip neigh`). Then it runs `ssh ai4ci@<ip>` with the password filled in. `PI_IP=<ip>` skips the search. Extra args run as a command on the Pi.
 - `pi-broker`: over SSH, `sudo apt-get install -y mosquitto mosquitto-clients`, writes `/etc/mosquitto/conf.d/local.conf` (`listener 1883 0.0.0.0`, `allow_anonymous true`), enables and restarts the service, shows `ss -tln | grep 1883` and `hostname -I`.
