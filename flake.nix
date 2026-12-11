@@ -48,7 +48,10 @@
         piTool = pkgs.writeShellApplication {
           name = "pi";
           runtimeInputs = [ pkgs.nmap pkgs.iproute2 pkgs.openssh pkgs.sshpass pkgs.mosquitto pkgs.gawk pkgs.gnused pkgs.coreutils ];
-          text = builtins.readFile ./tools/pi.sh;
+          text = ''
+            export PI_LISTENER=${./tools/pi_cloud_listener.py}
+            export CA_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+          '' + builtins.readFile ./tools/pi.sh;
         };
 
         app = name: text: {
@@ -89,7 +92,11 @@
           pi-ssh = { type = "app"; program = "${pkgs.writeShellScript "pi-ssh" ''exec ${piTool}/bin/pi ssh "$@"''}"; };
           pi-broker = { type = "app"; program = "${pkgs.writeShellScript "pi-broker" ''exec ${piTool}/bin/pi broker'' }"; };
           pi-sub = { type = "app"; program = "${pkgs.writeShellScript "pi-sub" ''exec ${piTool}/bin/pi sub''}"; };
-          pi-pub = { type = "app"; program = "${pkgs.writeShellScript "pi-pub" ''exec ${piTool}/bin/pi pub "$@"''}"; };
+          pi-pub = { type = "app"; program = "${pkgs.writeShellScript "pi-pub" ''exec ${piTool}/bin/pi pub''}"; };
+
+          # Lab C2: cloud broker (public EMQX, TLS 8883), same SD card, no reflash
+          pi-cloud-sub = { type = "app"; program = "${pkgs.writeShellScript "pi-cloud-sub" ''exec ${piTool}/bin/pi cloud-sub''}"; };
+          pi-cloud-pub = { type = "app"; program = "${pkgs.writeShellScript "pi-cloud-pub" ''exec ${piTool}/bin/pi cloud-pub''}"; };
         };
 
         devShells.default = pkgs.mkShell {

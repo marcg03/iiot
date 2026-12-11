@@ -1,9 +1,10 @@
-# Usage: pi <ssh|broker|sub|pub> [args]. Talks to the Raspberry Pi over the hotspot.
+# Usage: pi <ssh|broker|sub|pub|cloud-sub|cloud-pub> [args]. Talks to the Raspberry Pi over the hotspot.
 # Finds the Pi by its MAC vendor prefix (Raspberry Pi OUIs) after a quick sweep of the laptop's subnet,
 # so it works without mDNS (raspberrypi.local). PI_IP=... skips the search.
 user=ai4ci
 password=123
 topic="ai4ci/esp32/data"
+cloud="broker.emqx.io"
 ouis='^(b8:27:eb|dc:a6:32|e4:5f:01|d8:3a:dd|28:cd:c1|2c:cf:67|88:a2:9e)'
 
 find_pi() {
@@ -35,7 +36,8 @@ ssh_pi() {
 }
 
 cmd="${1:-ssh}"; shift || true
-ip=$(find_pi)
+ip=""
+[ "$cmd" = cloud-pub ] || ip=$(find_pi)
 case "$cmd" in
   ssh) ssh_pi "$ip" "$@" ;;
   broker)
@@ -62,5 +64,21 @@ case "$cmd" in
       echo "Publishing: $msg"
       sleep 3
     done ;;
-  *) echo "Usage: pi <ssh|broker|sub|pub>"; exit 1 ;;
+  cloud-sub)
+    # Lab C2: Pi runs a Python subscriber that connects OUT to the cloud broker over TLS
+    ssh_pi "$ip" 'dpkg -s python3-paho-mqtt >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y python3-paho-mqtt; }'
+    ssh_pi "$ip" 'cat > pi_cloud_listener.py' < "$PI_LISTENER"
+    ssh_pi "$ip" python3 pi_cloud_listener.py "$cloud" ;;
+  cloud-pub)
+    # Lab C2: the laptop stands in for the ESP32 and publishes to the cloud broker over TLS
+    n=0
+    start=$(date +%s)
+    while true; do
+      n=$((n + 1))
+      msg="{\"mode\":\"C2\",\"msg_id\":$n,\"uptime_s\":$(( $(date +%s) - start ))}"
+      mosquitto_pub -h "$cloud" -p 8883 --cafile "$CA_FILE" -t "$topic" -m "$msg"
+      echo "[Publish] $msg"
+      sleep 3
+    done ;;
+  *) echo "Usage: pi <ssh|broker|sub|pub|cloud-sub|cloud-pub>"; exit 1 ;;
 esac
