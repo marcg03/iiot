@@ -1,5 +1,5 @@
 {
-  description = "IIoT: ESP32-C6 over Wi-Fi (MQTT and HTTP)";
+  description = "IIoT: ESP32-C6 over Wi-Fi (MQTT and HTTP), Raspberry Pi 4 broker";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   inputs.systems.url = "github:nix-systems/default";
   inputs.flake-utils = {
@@ -30,6 +30,27 @@
           allow_anonymous true
         '';
 
+        piWifi = pkgs.writeShellApplication {
+          name = "pi-wifi";
+          runtimeInputs = [ pkgs.util-linux pkgs.gnused pkgs.gnugrep pkgs.coreutils ];
+          text = builtins.readFile ./tools/pi_wifi.sh;
+        };
+        piSd = pkgs.writeShellApplication {
+          name = "pi-sd";
+          runtimeInputs = [ piWifi pkgs.curl pkgs.xz pkgs.util-linux pkgs.parted pkgs.openssl pkgs.gawk pkgs.gnused pkgs.gnugrep pkgs.coreutils ];
+          text = builtins.readFile ./tools/pi_sd.sh;
+        };
+        piLog = pkgs.writeShellApplication {
+          name = "pi-log";
+          runtimeInputs = [ pkgs.util-linux pkgs.systemd pkgs.gnugrep pkgs.gnused pkgs.coreutils ];
+          text = builtins.readFile ./tools/pi_log.sh;
+        };
+        piTool = pkgs.writeShellApplication {
+          name = "pi";
+          runtimeInputs = [ pkgs.nmap pkgs.iproute2 pkgs.openssh pkgs.sshpass pkgs.mosquitto pkgs.gawk pkgs.gnused pkgs.coreutils ];
+          text = builtins.readFile ./tools/pi.sh;
+        };
+
         app = name: text: {
           type = "app";
           program = "${pkgs.writeShellApplication {
@@ -39,6 +60,8 @@
         };
       in
       {
+        packages = { inherit piSd piWifi piLog piTool; };
+
         apps = {
           hello = app "hello" "flash 01_hello";
           wifi = app "wifi" "flash 02_wifi";
@@ -58,6 +81,15 @@
           '';
           mqtt-sub = app "mqtt-sub" ''exec python ${./tools/mqtt_sub.py} "$@"'';
           mqtt-cmd = app "mqtt-cmd" ''exec python ${./tools/mqtt_cmd.py} "$@"'';
+
+          # Raspberry Pi 4 as the MQTT broker (lab C1: ESP32 -> phone hotspot -> Pi)
+          pi-sd = { type = "app"; program = "${piSd}/bin/pi-sd"; };
+          pi-wifi = { type = "app"; program = "${piWifi}/bin/pi-wifi"; };
+          pi-log = { type = "app"; program = "${piLog}/bin/pi-log"; };
+          pi-ssh = { type = "app"; program = "${pkgs.writeShellScript "pi-ssh" ''exec ${piTool}/bin/pi ssh "$@"''}"; };
+          pi-broker = { type = "app"; program = "${pkgs.writeShellScript "pi-broker" ''exec ${piTool}/bin/pi broker'' }"; };
+          pi-sub = { type = "app"; program = "${pkgs.writeShellScript "pi-sub" ''exec ${piTool}/bin/pi sub''}"; };
+          pi-pub = { type = "app"; program = "${pkgs.writeShellScript "pi-pub" ''exec ${piTool}/bin/pi pub "$@"''}"; };
         };
 
         devShells.default = pkgs.mkShell {
