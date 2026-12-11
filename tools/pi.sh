@@ -1,0 +1,52 @@
+# Usage: pi <ssh|broker|sub|pub> [args]. Talks to the Raspberry Pi over the hotspot.
+# Finds the Pi by its MAC vendor prefix (Raspberry Pi OUIs) after a quick sweep of the laptop's subnet,
+# so it works without mDNS (raspberrypi.local). PI_IP=... skips the search.
+user=ai4ci
+password=123
+topic="ai4ci/esp32/data"
+ouis='^(b8:27:eb|dc:a6:32|e4:5f:01|d8:3a:dd|28:cd:c1|2c:cf:67|88:a2:9e)'
+
+find_pi() {
+  [ -n "${PI_IP:-}" ] && { echo "$PI_IP"; return; }
+  dev=$(ip -4 route get 1.1.1.1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+  cidr=$(ip -4 -o addr show dev "$dev" | awk '{print $4}' | head -n1)
+  echo ">> Looking for the Pi on $cidr ($dev)" >&2
+  # One TCP probe to port 22 on every address: fills the ARP table and finds SSH servers
+  nmap -sn -n -PS22 "$cidr" >/dev/null 2>&1 || true
+  ip=$(ip neigh show dev "$dev" | awk -v re="$ouis" '$2=="lladdr" && tolower($3) ~ re {print $1; exit}')
+  [ -n "$ip" ] || { echo "Pi not found on $cidr. Is the laptop on the hotspot and the Pi booted (~2 min)?" >&2; exit 1; }
+  echo ">> Pi is at $ip" >&2
+  echo "$ip"
+}
+
+ssh_pi() {
+  ip=$1; shift
+  sshpass -p "$password" ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -t \
+    "$user@$ip" "$@"
+}
+
+cmd="${1:-ssh}"; shift || true
+ip=$(find_pi)
+case "$cmd" in
+  ssh) ssh_pi "$ip" "$@" ;;
+  broker)
+    # shellcheck disable=SC2016 # runs on the Pi, expands there
+    ssh_pi "$ip" '
+      set -e
+      echo ">> Installing Mosquitto"
+      sudo apt-get update
+      sudo apt-get install -y mosquitto mosquitto-clients
+      printf "listener 1883 0.0.0.0\nallow_anonymous true\n" | sudo tee /etc/mosquitto/conf.d/local.conf
+      sudo systemctl enable mosquitto
+      sudo systemctl restart mosquitto
+      echo ">> Listening:"
+      ss -tln | grep 1883
+      echo ">> Pi IP for the ESP32: $(hostname -I)"' ;;
+  sub) ssh_pi "$ip" mosquitto_sub -h localhost -t "'$topic'" -v ;;
+  pub)
+    msg="${1:-}"
+    [ -n "$msg" ] || msg='{"msg_id": 0, "status": "from laptop"}'
+    mosquitto_pub -h "$ip" -t "$topic" -m "$msg"
+    echo ">> Published to $ip $topic: $msg" ;;
+  *) echo "Usage: pi <ssh|broker|sub|pub>"; exit 1 ;;
+esac
