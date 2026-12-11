@@ -99,6 +99,7 @@
           packages = [
             pkgs.bashInteractive
             pkgs.arduino-cli
+            pkgs.arduino-ide
             pkgs.esptool
             pkgs.mosquitto
             pkgs.zigbee2mqtt

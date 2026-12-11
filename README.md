@@ -27,11 +27,28 @@ ESP32-C6 (Zigbee End Device) → SONOFF dongle (coordinator) → Zigbee2MQTT →
 |---|---|---|
 | Z1 | `nix run '.#zigbee-dongle'` | dongle listed under `/dev/serial/by-id/` |
 | Z2 | terminal A `nix run '.#broker'`, B `nix run '.#zigbee2mqtt'` | `Zigbee2MQTT started!`, UI at http://localhost:8080, then `permit_join on` |
-| Z3 | terminal C `nix run '.#zigbee'` | serial `Connected to Zigbee network!`, `Published uplink value to host: 28.30` every 5 s; device appears in the UI with temperature |
+| Z3 | flash from the Arduino IDE (below), Serial Monitor at 115200 | `Connected to Zigbee network!`, `Published uplink value to host: 28.30` every 5 s; device appears in the UI with temperature |
 | Z4 | toggle state in UI, or `nix run '.#zigbee-cmd' -- ON` | serial `Received command from host -> LED state: ON`, LED on |
 | Z5 | `nix run '.#mqtt-sub'` | `[zigbee2mqtt/0x...] {"temperature":28.3,...}` |
 
 Dongle auto-detected from `/dev/serial/by-id`; override with `Z2M_PORT=/dev/ttyUSB0`, adapter with `Z2M_ADAPTER=ember` (Dongle-E). Z2M data: `~/.local/share/zigbee2mqtt`. Re-pair: hold BOOT (GPIO9) > 3 s on the board, then permit join again from the UI.
+
+### Zigbee firmware from the Arduino IDE
+
+Run `arduino-ide` in the devShell (`direnv allow` in the repo), then:
+
+1. File › Preferences › Additional boards manager URLs: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+2. Tools › Board › Boards Manager: install **esp32 by Espressif Systems** 3.3.x.
+3. File › Open: `firmware/05_zigbee/05_zigbee.ino`
+4. Tools:
+   - Board: **ESP32C6 Dev Module**
+   - Port: **/dev/ttyACM0** (the UART port)
+   - USB CDC On Boot: **Disabled** (we use the UART port, not native USB)
+   - Zigbee Mode: **Zigbee ED (end device)**
+   - Partition Scheme: **Zigbee 4MB with spiffs**
+5. Upload (→ button), then Tools › Serial Monitor at **115200** baud.
+
+Start `nix run '.#broker'` and `nix run '.#zigbee2mqtt'` before uploading so the board can join while permit join is on.
 
 ## Manual flow (what `nix run` does), inside the devShell
 
