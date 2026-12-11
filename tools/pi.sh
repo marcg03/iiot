@@ -12,10 +12,19 @@ find_pi() {
   dev=$(ip -4 route get 1.1.1.1 | sed -n 's/.* dev \([^ ]*\).*/\1/p')
   cidr=$(ip -4 -o addr show dev "$dev" | awk '{print $4}' | head -n1)
   echo ">> Looking for the Pi on $cidr ($dev)" >&2
-  # One TCP probe to port 22 on every address: fills the ARP table and finds SSH servers
-  nmap -sn -n -PS22 "$cidr" >/dev/null 2>&1 || true
+  # One TCP probe to port 22 on every address: fills the ARP table and lists SSH servers
+  self=${cidr%/*}
+  ssh_hosts=$(nmap -n -Pn -p22 --open -oG - "$cidr" 2>/dev/null | awk '/22\/open/ {print $2}' | grep -vxF "$self" || true)
   ip=$(ip neigh show dev "$dev" | awk -v re="$ouis" '$2=="lladdr" && tolower($3) ~ re {print $1; exit}')
-  [ -n "$ip" ] || { echo "Pi not found on $cidr. Is the laptop on the hotspot and the Pi booted (~2 min)?" >&2; exit 1; }
+  # Fallback (e.g. randomized MAC): the only other machine with SSH open on the hotspot
+  [ -n "$ip" ] || ip=$(printf '%s\n' "$ssh_hosts" | sed -n 1p)
+  if [ -z "$ip" ]; then
+    echo "Pi not found on $cidr. Devices seen on the hotspot:" >&2
+    ip neigh show dev "$dev" | grep lladdr >&2 || echo "  (none)" >&2
+    echo "Check the phone's hotspot device list; if the Pi is there: PI_IP=<its ip> nix run '.#pi-ssh'" >&2
+    echo "If it is not there: nix run '.#pi-log' with the SD card back in the reader" >&2
+    exit 1
+  fi
   echo ">> Pi is at $ip" >&2
   echo "$ip"
 }

@@ -35,6 +35,11 @@
           runtimeInputs = [ pkgs.curl pkgs.xz pkgs.util-linux pkgs.parted pkgs.openssl pkgs.gawk pkgs.gnused pkgs.gnugrep pkgs.coreutils ];
           text = builtins.readFile ./tools/pi_sd.sh;
         };
+        piLog = pkgs.writeShellApplication {
+          name = "pi-log";
+          runtimeInputs = [ pkgs.util-linux pkgs.systemd pkgs.gnugrep pkgs.gnused pkgs.coreutils ];
+          text = builtins.readFile ./tools/pi_log.sh;
+        };
         piTool = pkgs.writeShellApplication {
           name = "pi";
           runtimeInputs = [ pkgs.nmap pkgs.iproute2 pkgs.openssh pkgs.sshpass pkgs.mosquitto pkgs.gawk pkgs.gnused pkgs.coreutils ];
@@ -53,7 +58,7 @@
         };
       in
       {
-        packages = { inherit piSd piTool; };
+        packages = { inherit piSd piLog piTool; };
 
         apps = {
           hello = app "hello" "flash 01_hello";
@@ -77,6 +82,7 @@
 
           # Raspberry Pi 4 as the MQTT broker (lab C1: ESP32 -> phone hotspot -> Pi)
           pi-sd = { type = "app"; program = "${piSd}/bin/pi-sd"; };
+          pi-log = { type = "app"; program = "${piLog}/bin/pi-log"; };
           pi-ssh = { type = "app"; program = "${pkgs.writeShellScript "pi-ssh" ''exec ${piTool}/bin/pi ssh "$@"''}"; };
           pi-broker = { type = "app"; program = "${pkgs.writeShellScript "pi-broker" ''exec ${piTool}/bin/pi broker'' }"; };
           pi-sub = { type = "app"; program = "${pkgs.writeShellScript "pi-sub" ''exec ${piTool}/bin/pi sub''}"; };
