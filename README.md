@@ -21,18 +21,18 @@ Topics: `esp32c6/only/telemetry` (ESP32 → JSON every 5 s), `esp32c6/only/cmd` 
 
 # Lab C1: Raspberry Pi 4 as the MQTT broker
 
-ESP32 → phone hotspot (router) → Raspberry Pi (Mosquitto). The Pi gets a fresh Raspberry Pi OS Lite (64-bit) on the SD card and joins the same hotspot as the laptop (`pass show hotspot`). Login `ai4ci` / `123`, hostname `raspberrypi`.
+ESP32 (here: the laptop) → phone hotspot (router) → Raspberry Pi (Mosquitto). The Pi gets a fresh Raspberry Pi OS Lite (64-bit) on the SD card and joins the same hotspot as the laptop (`pass show hotspot`). Login `ai4ci` / `123`, hostname `raspberrypi`.
 
 | Step | Command | Expected |
 |---|---|---|
 | 1 | SD card in the USB reader: `nix run '.#pi-sd'` (default `/dev/sdb`) | type `yes`, image written, `Done.` |
 | 2 | card into the Pi, hotspot on, laptop on the hotspot, power the Pi, wait ~2 min: `nix run '.#pi-ssh'` | `>> Pi is at 10.x.y.z`, prompt `ai4ci@raspberrypi:~ $` |
 | 3 | `nix run '.#pi-broker'` | Mosquitto installed, `LISTEN ... 0.0.0.0:1883`, Pi IP printed |
-| 4 | terminal A `nix run '.#pi-sub'`, terminal B `nix run '.#pi-pub'` | A shows `ai4ci/esp32/data {"msg_id": 0, "status": "from laptop"}` |
+| 4 | terminal A `nix run '.#pi-sub'`, terminal B `nix run '.#pi-pub'` | B prints `Publishing: ...` every 3 s, A shows `ai4ci/esp32/data {"msg_id": 1, "status": "ok"}`, 2, 3... |
 
 What each app does (the manual flow):
 
 - `pi-sd`: refuses anything that isn't a USB disk under 64 GB. Downloads `raspios_lite_arm64_latest` once to `~/.cache/iiot-pi` and checks its SHA-256, then `xz -dc image | sudo dd of=/dev/sdb bs=4M conv=fsync`. It mounts the first partition (`bootfs`, FAT) and writes the cloud-init files that Raspberry Pi Imager would write: `user-data` (hostname, timezone Europe/Bucharest, keyboard us, user with hashed password, SSH with password login), `network-config` (Wi-Fi SSID/password, country RO) and `meta-data`, plus an empty `ssh` file. cloud-init applies them on first boot.
 - `pi-ssh`: finds the Pi without mDNS. It probes every address of the laptop's subnet once (`nmap -sn -PS22`) so the ARP table fills, then picks the address whose MAC starts with a Raspberry Pi vendor prefix (`ip neigh`). Then it runs `ssh ai4ci@<ip>` with the password filled in. `PI_IP=<ip>` skips the search. Extra args run as a command on the Pi.
 - `pi-broker`: over SSH, `sudo apt-get install -y mosquitto mosquitto-clients`, writes `/etc/mosquitto/conf.d/local.conf` (`listener 1883 0.0.0.0`, `allow_anonymous true`), enables and restarts the service, shows `ss -tln | grep 1883` and `hostname -I`.
-- `pi-sub`: `mosquitto_sub -h localhost -t ai4ci/esp32/data -v` on the Pi. `pi-pub`: `mosquitto_pub` from the laptop to the Pi, so you can test the broker over the hotspot before the ESP32 publishes.
+- `pi-sub`: `mosquitto_sub -h localhost -t ai4ci/esp32/data -v` on the Pi. `pi-pub`: the laptop stands in for the ESP32 (no board needed): every 3 s it runs `mosquitto_pub -h <pi-ip> -t ai4ci/esp32/data -m '{"msg_id": N, "status": "ok"}'`, the same topic and payload as the lab's sketch, over the hotspot.

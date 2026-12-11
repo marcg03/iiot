@@ -44,9 +44,14 @@ case "$cmd" in
       echo ">> Pi IP for the ESP32: $(hostname -I)"' ;;
   sub) ssh_pi "$ip" mosquitto_sub -h localhost -t "'$topic'" -v ;;
   pub)
-    msg="${1:-}"
-    [ -n "$msg" ] || msg='{"msg_id": 0, "status": "from laptop"}'
-    mosquitto_pub -h "$ip" -t "$topic" -m "$msg"
-    echo ">> Published to $ip $topic: $msg" ;;
+    # Stands in for the ESP32 sketch: same topic and payload, every 3 s (Ctrl+C stops)
+    n=0
+    while true; do
+      n=$((n + 1))
+      msg="{\"msg_id\": $n, \"status\": \"ok\"}"
+      mosquitto_pub -h "$ip" -t "$topic" -m "$msg"
+      echo "Publishing: $msg"
+      sleep 3
+    done ;;
   *) echo "Usage: pi <ssh|broker|sub|pub>"; exit 1 ;;
 esac
